@@ -14,8 +14,8 @@ Config BuildConfig(int argc, char* argv[]) {
                                    .show_tabs = parsed.option_flags & kFlagShowTabs,
                                    .show_nonprinting = parsed.option_flags & kFlagShowNonPrinting};
 
-        config.inputs =
-            (InputsSrc){.count = argc - parsed.first_remaining_arg, .paths = &argv[parsed.first_remaining_arg]};
+        config.input_paths =
+            (Paths){.count = argc - parsed.first_remaining_arg, .paths = &argv[parsed.first_remaining_arg]};
     }
     return config;
 }

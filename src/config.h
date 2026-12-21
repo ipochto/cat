@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 
-#include "inputs.h"
+#include "files.h"
 
 typedef enum { kNumNone, kNumAll, kNumNonBlank } Numbering;
 
@@ -17,7 +17,7 @@ typedef struct {
 
 typedef struct {
     Options options;
-    InputsSrc inputs;
+    Paths input_paths;
     bool failed;
 } Config;
 
