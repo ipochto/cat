@@ -13,22 +13,22 @@ typedef size_t (*Reader)(FILE* stream, uint8_t* bytes, size_t capacity);
 size_t BlockReader(FILE* stream, uint8_t* bytes, size_t capacity);
 size_t ByteReader(FILE* stream, uint8_t* bytes, size_t capacity);
 
-enum { kInputBufferCapacity = 4096 };
+enum { kInputBufferCapacity = 4096, kOutputBufferCapacity = 4096 };
 
 typedef struct {
-    uint8_t bytes[kInputBufferCapacity];
+    uint8_t* data;
     size_t size;
-} InputBuffer;
+} ByteSpan;
 
 typedef struct {
     FilesIterator files;
-    InputBuffer buffer;
+    uint8_t buffer[kInputBufferCapacity];
     Reader reader;
     bool fault;
 } SourceState;
 
-typedef bool (*SourceNextFn)(SourceState* state);
-typedef void (*SourceCloseFn)(SourceState* state);
+typedef ByteSpan (*SourceNextFn)(SourceState* state);
+typedef bool (*SourceCloseFn)(SourceState* state);
 
 typedef struct {
     SourceState state;
@@ -37,18 +37,12 @@ typedef struct {
 } Source;
 
 Source MakeSource(FilesIterator files, Reader reader);
-
-enum { kOutputBufferCapacity = 4096 };
+ByteSpan Pull(Source* source);
 
 typedef struct {
     uint8_t bytes[kOutputBufferCapacity];
     size_t used;
 } OutputBuffer;
-
-typedef struct {
-    uint8_t* data;
-    size_t size;
-} ByteSpan;
 
 typedef struct {
     FILE* stream;

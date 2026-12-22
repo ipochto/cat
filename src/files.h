@@ -17,7 +17,7 @@ typedef struct {
 } FilesIterState;
 
 typedef bool (*FilesNextFn)(FilesIterState* state);
-typedef void (*FilesCloseFn)(FilesIterState* state);
+typedef bool (*FilesCloseFn)(FilesIterState* state);
 
 typedef struct {
     FilesIterState state;
@@ -27,6 +27,6 @@ typedef struct {
 
 FilesIterator InputFiles(Paths paths);
 bool NextFile(FilesIterator* files);
-void ForceCloseCurrentFile(FilesIterator* files);
+bool ForceCloseCurrentFile(FilesIterator* files);
 
 #endif  // FILES_H

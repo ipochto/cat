@@ -8,27 +8,28 @@ size_t ByteReader(FILE* stream, uint8_t* bytes, size_t capacity) {
     return byte != EOF && capacity != 0 ? bytes[0] = (uint8_t)byte, 1 : 0;
 }
 
-static bool NextBlock(SourceState* state) {
+static ByteSpan NextBlock(SourceState* state) {
     FilesIterator* files = &state->files;
     FILE** stream = &files->state.stream;
     size_t bytes_read = 0;
 
     while (bytes_read == 0 && ((*stream && !feof(*stream)) || NextFile(files))) {
-        bytes_read = state->reader(*stream, state->buffer.bytes, sizeof(state->buffer.bytes));
+        bytes_read = state->reader(*stream, state->buffer, sizeof(state->buffer));
         if (ferror(*stream) != 0) {
             ForceCloseCurrentFile(files);
             state->fault = true;
         }
     }
-    return (state->buffer.size = bytes_read) != 0;
+    return (ByteSpan){.data = state->buffer, .size = bytes_read};
 }
 
-static void CloseSource(SourceState* state) { ForceCloseCurrentFile(&state->files); }
+static bool CloseSource(SourceState* state) { return ForceCloseCurrentFile(&state->files); }
 
 Source MakeSource(FilesIterator files, Reader reader) {
     return (Source){
-        .state = {.files = files, .buffer.size = 0, .reader = reader}, .next = NextBlock, .close = CloseSource};
+        .state = {.files = files, .reader = reader}, .next = NextBlock, .close = CloseSource};
 }
+ByteSpan Pull(Source* source) { return source->next(&source->state); }
 
 static bool PushStream(void* ctx, ByteSpan span) {
     return fwrite(span.data, 1, span.size, ((SinkStreamContext*)ctx)->stream) == span.size;

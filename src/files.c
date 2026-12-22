@@ -4,7 +4,7 @@
 #include <string.h>
 
 static bool IterateFile(FilesIterState* state);
-static void CloseFile(FilesIterState* state);
+static bool CloseFile(FilesIterState* state);
 static FILE* OpenFile(Paths paths, int index);
 
 FilesIterator InputFiles(Paths paths) {
@@ -15,7 +15,7 @@ FilesIterator InputFiles(Paths paths) {
 }
 
 bool NextFile(FilesIterator* files) { return files->next(&files->state); }
-void ForceCloseCurrentFile(FilesIterator* files) { files->force_close(&files->state); }
+bool ForceCloseCurrentFile(FilesIterator* files) { return files->force_close(&files->state); }
 
 static bool IterateFile(FilesIterState* state) {
     const int input_count = state->sources.count == 0 ? 1 /* implicit stdin */ : state->sources.count;
@@ -34,12 +34,14 @@ static bool IterateFile(FilesIterState* state) {
 
 static bool CloseStream(FILE* stream) { return (stream && stream != stdin) && fclose(stream) == EOF ? false : true; }
 
-static void CloseFile(FilesIterState* state) {
-    if (!CloseStream(state->stream)) {
+static bool CloseFile(FilesIterState* state) {
+    const bool fault = !CloseStream(state->stream);
+    if (fault) {
         perror(state->sources.paths[state->current_src]);
         state->fault = true;
     }
     state->stream = NULL;
+    return !fault;
 }
 
 static FILE* OpenFile(Paths paths, int index) {
