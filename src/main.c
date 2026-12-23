@@ -29,10 +29,13 @@ bool RunCat(Config config) {
 }
 
 bool ForEach(Source* source, Sink* sink) {
-    for (ByteSpan block = Pull(source); block.size != 0; block = Pull(source)) {
-        if (!Push(sink, block)) {
-            return false;
-        }
-    }
-    return true;
+    ByteSpan block;
+    bool result_ok;
+
+    do {
+        block = Pull(source);
+        result_ok = block.size == 0 || Push(sink, block);
+    } while (block.size != 0 && result_ok);
+
+    return result_ok;
 }
