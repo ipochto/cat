@@ -35,16 +35,35 @@ ByteSpan Pull(Source* source) { return source->next(&source->state); }
 
 bool CloseInput(Source* source) { return source->close(&source->state); }
 
-static bool PushStream(void* ctx, ByteSpan span) {
-    return fwrite(span.data, 1, span.size, ((SinkStreamContext*)ctx)->stream) == span.size;
+static void ReportWriteError(const SinkStreamContext* context, int errnum) {
+    context->reporter.report(context->reporter.context, "write error", errnum);
 }
-static bool FlushStream(void* ctx) { return fflush(((SinkStreamContext*)ctx)->stream) == 0; }
+
+static bool PushStream(void* ctx, ByteSpan span) {
+    SinkStreamContext* context = ctx;
+    const bool result_ok = fwrite(span.data, 1, span.size, context->stream) == span.size;
+    if (!result_ok) {
+        ReportWriteError(context, errno);
+    }
+    return result_ok;
+}
+
+static bool FlushStream(void* ctx) {
+    SinkStreamContext* context = ctx;
+    const bool result_ok = fflush(context->stream) == 0;
+    if (!result_ok) {
+        ReportWriteError(context, errno);
+    }
+    return result_ok;
+}
 
 bool Push(Sink* sink, ByteSpan span) { return sink->push(&sink->ctx, span); }
+
 bool Flush(Sink* sink) { return sink->flush(&sink->ctx); }
 
-Sink SinkStream(FILE* stream) {
-    return (Sink){.ctx = (SinkStreamContext){.stream = stream}, .push = PushStream, .flush = FlushStream};
+Sink SinkStream(FILE* stream, ErrorReporter reporter) {
+    return (Sink){
+        .ctx = (SinkStreamContext){.stream = stream, .reporter = reporter}, .push = PushStream, .flush = FlushStream};
 }
 
 static bool BufferedPush(void* ctx, ByteSpan span) {

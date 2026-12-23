@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "error.h"
 #include "files.h"
 
 typedef size_t (*Reader)(FILE* stream, uint8_t* bytes, size_t capacity);
@@ -46,6 +47,7 @@ typedef struct {
 
 typedef struct {
     FILE* stream;
+    ErrorReporter reporter;
 } SinkStreamContext;
 
 typedef bool (*SinkPushFn)(void* ctx, ByteSpan span);
@@ -70,7 +72,7 @@ typedef struct {
 
 bool Push(Sink* sink, ByteSpan span);
 bool Flush(Sink* sink);
-Sink SinkStream(FILE* stream);
+Sink SinkStream(FILE* stream, ErrorReporter reporter);
 BufferedSink MakeBufferedSink(Sink sink);
 
 #endif  // IO_H

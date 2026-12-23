@@ -20,7 +20,7 @@ bool RunCat(Config config) {
 
     Source source = MakeSource(InputFiles(config.input_paths, reporter), BlockReader);
 
-    Sink sink = SinkStream(stdout);
+    Sink sink = SinkStream(stdout, reporter);
 
     const bool result_ok = ForEach(&source, &sink) && Flush(&sink);
     CloseInput(&source);
