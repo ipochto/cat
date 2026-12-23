@@ -1,4 +1,5 @@
 #include "config.h"
+#include "error.h"
 #include "files.h"
 #include "io.h"
 
@@ -14,22 +15,17 @@ int main(int argc, char* argv[]) {
 }
 
 bool RunCat(Config config) {
-    bool result_ok = true;
+    ErrorReportContext errors = {.app_name = "cat", .stream = stderr, .had_error = false};
+    const ErrorReporter reporter = MakeErrorReporter(&errors);
 
-    Source source = MakeSource(InputFiles(config.input_paths), BlockReader);
+    Source source = MakeSource(InputFiles(config.input_paths, reporter), BlockReader);
 
     Sink sink = SinkStream(stdout);
 
-    if (ForEach(&source, &sink)) {
-        result_ok = Flush(&sink);
-    } else {
-        source.close(&source.state);
-        result_ok = false;
-    }
-    if (source.state.fault) {
-        result_ok = false;
-    }
-    return result_ok;
+    const bool result_ok = ForEach(&source, &sink) && Flush(&sink);
+    CloseInput(&source);
+
+    return result_ok && !errors.had_error;
 }
 
 bool ForEach(Source* source, Sink* sink) {

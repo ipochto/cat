@@ -24,7 +24,6 @@ typedef struct {
     FilesIterator files;
     uint8_t buffer[kInputBufferCapacity];
     Reader reader;
-    bool fault;
 } SourceState;
 
 typedef ByteSpan (*SourceNextFn)(SourceState* state);
@@ -38,6 +37,7 @@ typedef struct {
 
 Source MakeSource(FilesIterator files, Reader reader);
 ByteSpan Pull(Source* source);
+bool CloseInput(Source* source);
 
 typedef struct {
     uint8_t bytes[kOutputBufferCapacity];

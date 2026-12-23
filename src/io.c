@@ -1,8 +1,10 @@
 #include "io.h"
 
+#include <errno.h>
 #include <string.h>
 
 size_t BlockReader(FILE* stream, uint8_t* bytes, size_t capacity) { return fread(bytes, 1, capacity, stream); }
+
 size_t ByteReader(FILE* stream, uint8_t* bytes, size_t capacity) {
     const int byte = fgetc(stream);
     return byte != EOF && capacity != 0 ? bytes[0] = (uint8_t)byte, 1 : 0;
@@ -16,8 +18,8 @@ static ByteSpan NextBlock(SourceState* state) {
     while (bytes_read == 0 && ((*stream && !feof(*stream)) || NextFile(files))) {
         bytes_read = state->reader(*stream, state->buffer, sizeof(state->buffer));
         if (ferror(*stream) != 0) {
+            ReportCurrentFileError(files, errno);
             ForceCloseCurrentFile(files);
-            state->fault = true;
         }
     }
     return (ByteSpan){.data = state->buffer, .size = bytes_read};
@@ -26,10 +28,12 @@ static ByteSpan NextBlock(SourceState* state) {
 static bool CloseSource(SourceState* state) { return ForceCloseCurrentFile(&state->files); }
 
 Source MakeSource(FilesIterator files, Reader reader) {
-    return (Source){
-        .state = {.files = files, .reader = reader}, .next = NextBlock, .close = CloseSource};
+    return (Source){.state = {.files = files, .reader = reader}, .next = NextBlock, .close = CloseSource};
 }
+
 ByteSpan Pull(Source* source) { return source->next(&source->state); }
+
+bool CloseInput(Source* source) { return source->close(&source->state); }
 
 static bool PushStream(void* ctx, ByteSpan span) {
     return fwrite(span.data, 1, span.size, ((SinkStreamContext*)ctx)->stream) == span.size;
