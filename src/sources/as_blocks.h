@@ -3,6 +3,6 @@
 
 #include "../core/iterator.h"
 
-Iterator AsBlocks(Iterator source);
+Iterator* AsBlocks(Iterator* source);
 
 #endif

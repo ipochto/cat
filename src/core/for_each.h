@@ -6,6 +6,6 @@
 #include "iterator.h"
 #include "sink.h"
 
-bool ForEach(Iterator source, Sink sink);
+bool ForEach(Iterator* source, const Sink* sink);
 
 #endif

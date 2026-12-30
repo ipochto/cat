@@ -3,6 +3,6 @@
 
 #include "../core/iterator.h"
 
-Iterator AsBytes(Iterator source);
+Iterator* AsBytes(Iterator* source);
 
 #endif

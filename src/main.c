@@ -1,14 +1,15 @@
-#include "config.h"
+#include "cat/config.h"
 #include "core/allocator.h"
+#include "core/for_each.h"
 #include "core/pipeline_context.h"
-#include "error.h"
+#include "sinks/file_sink.h"
+#include "sources/as_blocks.h"
 #include "sources/input_files.h"
 
 #define RESULT_OK 0
 #define RESULT_ERROR 1
 
 bool RunCat(Config config);
-bool ForEach(Source*, Sink*);
 
 int main(int argc, char* argv[]) {
     const Config config = BuildConfig(argc, argv);
@@ -21,24 +22,12 @@ bool RunCat(Config config) {
 
     PipelineContext env = {.allocator = MakeArenaAllocator(&arena), .reporter = MakeErrorReporter(&errors)};
 
-    Source source = MakeSource(InputFiles(config.input_paths, reporter), BlockReader);
+    Iterator* source = AsBlocks(InputFiles(config.input_paths, &env));
+    FileSinkContext output = {.stream = stdout, .env = &env};
+    Sink sink = FileSink(&output);
 
-    Sink sink = SinkStream(stdout, reporter);
-
-    const bool result_ok = ForEach(&source, &sink) && Flush(&sink);
-    CloseInput(&source);
-
-    return result_ok && !errors.had_error;
-}
-
-bool ForEach(Source* source, Sink* sink) {
-    ByteSpan block;
-    bool result_ok;
-
-    do {
-        block = Pull(source);
-        result_ok = block.size == 0 || Push(sink, block);
-    } while (block.size != 0 && result_ok);
-
-    return result_ok;
+    const bool result_ok = ForEach(source, &sink) && Flush(&sink);
+    const bool closed = Close(source);
+    ArenaDestroy(&arena);
+    return result_ok && closed && !errors.had_error;
 }

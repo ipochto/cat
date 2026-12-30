@@ -1,85 +1,95 @@
 #include "as_bytes.h"
 
-#include <errno.h>
-#include <stdio.h>
+#include <assert.h>
 
-#include "../core/adapter.h"
 #include "../core/span.h"
-#include "input_files.h"
-
-static Iterator ReadBytes(Iterator source);
-static Iterator UnpackBytes(Iterator source);
-
-Iterator AsBytes(Iterator source) {
-    return (source.elem_type == kElemFile)   ? ReadBytes(source)
-           : (source.elem_type == kElemSpan) ? UnpackBytes(source)
-           : (source.elem_type == kElemByte) ? source
-                                             : (Iterator){0};
-}
+#include "file_reader.h"
 
 typedef struct {
-    AdapterState adapter;
-
-    FILE* stream;
+    FileReader reader;
     uint8_t byte;
-} ReadBytesState;
+} ByteReader;
 
-static const void* ReadBytesNext(void* ctx);
+static const void* ReadBytesNext(Iterator* iter);
 
-static Iterator ReadBytes(Iterator source) {
-    Iterator iter = MakeAdapter(source, kElemByte, ReadBytesNext, ADAPTER_STATE(ReadBytesState));
-    ReadBytesState* state = iter.ctx;
-    if (state) {
-        state->stream = NULL;
-    }
-    return iter;
+static inline ByteReader* AsByteReader(Iterator* iter) {
+    assert(iter && iter->next == ReadBytesNext && iter->elem_type == kElemByte);
+    return (ByteReader*)AsFileReader(iter);
 }
 
-static const void* ReadBytesNext(void* ctx) {
-    ReadBytesState* state = ctx;
-    bool done = false;
+static const void* ReadBytesNext(Iterator* iter) {
+    ByteReader* self = AsByteReader(iter);
+    FileReader* reader = &self->reader;
+    const uint8_t* result = NULL;
 
-    while (!done && (state->stream || (state->stream = NextFile(&state->adapter.source)))) {
-        const int byte = fgetc(state->stream);
-
+    while (!result && CurrentStream(reader)) {
+        const int byte = fgetc(reader->stream);
         if (byte != EOF) {
-            state->byte = (uint8_t)byte;
-            done = true;
+            self->byte = (uint8_t)byte;
+            result = &self->byte;
         } else {
-            if (ferror(state->stream)) {
-                ReportFileError(&state->adapter.source, errno);
-            }
-            state->stream = NULL;
+            FinishFile(reader);
         }
     }
-    return done ? &state->byte : NULL;
+    return result;
 }
 
 typedef struct {
-    AdapterState adapter;
-
+    Adapter adapter;
     const uint8_t* current;
     size_t remaining;
-} UnpackBytesState;
+} ByteUnpacker;
 
-static const void* UnpackBytesNext(void* ctx);
+static const void* UnpackBytesNext(Iterator* iter);
 
-static Iterator UnpackBytes(Iterator source) {
-    Iterator iter = MakeAdapter(source, kElemByte, UnpackBytesNext, ADAPTER_STATE(UnpackBytesState));
-    UnpackBytesState* state = iter.ctx;
-    if (state) {
-        state->remaining = 0;
+static inline ByteUnpacker* AsByteUnpacker(Iterator* iter) {
+    assert(iter && iter->next == UnpackBytesNext && iter->elem_type == kElemByte);
+    return (ByteUnpacker*)AsAdapter(iter);
+}
+
+static const void* UnpackBytesNext(Iterator* iter) {
+    ByteUnpacker* self = AsByteUnpacker(iter);
+    const uint8_t* result = NULL;
+    const Span* bytes;
+
+    while (!self->remaining && (bytes = Next(self->adapter.source))) {
+        self->current = bytes->data;
+        self->remaining = bytes->size;
+    }
+    if (self->remaining) {
+        result = self->current++;
+        --self->remaining;
+    }
+    return result;
+}
+
+static Iterator* UnpackBytes(Iterator* source) {
+    Iterator* iter = MakeAdapter(source, kElemByte, UnpackBytesNext, ADAPTER_STATE(ByteUnpacker));
+    if (iter) {
+        ByteUnpacker* self = AsByteUnpacker(iter);
+        self->remaining = 0;
     }
     return iter;
 }
 
-static const void* UnpackBytesNext(void* ctx) {
-    UnpackBytesState* state = ctx;
+Iterator* AsBytes(Iterator* source) {
+    Iterator* result = NULL;
 
-    if (!state->remaining) {
-        const Span* bytes = Next(&state->adapter.source);
-        state->current = bytes ? bytes->data : NULL;
-        state->remaining = bytes ? bytes->size : 0;
+    if (source) {
+        switch (source->elem_type) {
+            case kElemFile:
+                result = MakeFileReader(source, kElemByte, ReadBytesNext, ADAPTER_STATE(ByteReader));
+                break;
+            case kElemSpan:
+                result = UnpackBytes(source);
+                break;
+            case kElemByte:
+                result = source;
+                break;
+            default:
+                Close(source);
+                break;
+        }
     }
-    return state->remaining ? (state->remaining--, state->current++) : NULL;
+    return result;
 }

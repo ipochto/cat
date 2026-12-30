@@ -1,52 +1,43 @@
 #include "as_blocks.h"
 
-#include <errno.h>
+#include <assert.h>
 
-#include "../core/adapter.h"
 #include "../core/span.h"
-#include "input_files.h"
+#include "file_reader.h"
 
 enum { kBufferSize = 4096 };
 
 typedef struct {
-    AdapterState adapter;
-
-    FILE* stream;
+    FileReader reader;
     uint8_t buffer[kBufferSize];
     Span bytes;
-} AsBlocksState;
+} BlockReader;
 
-static const void* AsBlocksNext(void* ctx);
+static const void* AsBlocksNext(Iterator* iter);
 
-Iterator AsBlocks(Iterator source) {
-    Iterator iter = MakeAdapter(source, kElemSpan, AsBlocksNext, ADAPTER_STATE(AsBlocksState));
-    AsBlocksState* state = iter.ctx;
-    if (state) {
-        state->stream = NULL;
-    }
-    return iter;
+static inline BlockReader* AsBlockReader(Iterator* iter) {
+    assert(iter && iter->next == AsBlocksNext && iter->elem_type == kElemSpan);
+    return (BlockReader*)AsFileReader(iter);
 }
 
-static const void* AsBlocksNext(void* ctx) {
-    AsBlocksState* state = ctx;
-    bool done = false;
+static const void* AsBlocksNext(Iterator* iter) {
+    BlockReader* self = AsBlockReader(iter);
+    FileReader* reader = &self->reader;
+    const Span* result = NULL;
 
-    while (!done && (state->stream || (state->stream = NextFile(&state->adapter.source)))) {
-        const Span bytes = {.data = state->buffer,
-                            .size = fread(state->buffer, 1, sizeof(state->buffer), state->stream)};
-
-        if (bytes.size > 0) {
-            state->bytes = bytes;
-            done = true;
+    while (!result && CurrentStream(reader)) {
+        const size_t bytes_read = fread(self->buffer, 1, sizeof(self->buffer), reader->stream);
+        if (bytes_read) {
+            self->bytes = (Span){.data = self->buffer, .size = bytes_read};
+            result = &self->bytes;
         }
-        const bool fail = ferror(state->stream);
-
-        if (fail) {
-            ReportFileError(&state->adapter.source, errno);
-        }
-        if (fail || feof(state->stream)) {
-            state->stream = NULL;
+        if (bytes_read < sizeof(self->buffer)) {
+            FinishFile(reader);
         }
     }
-    return done ? &state->bytes : NULL;
+    return result;
+}
+
+Iterator* AsBlocks(Iterator* source) {
+    return MakeFileReader(source, kElemSpan, AsBlocksNext, ADAPTER_STATE(BlockReader));
 }

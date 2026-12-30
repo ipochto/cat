@@ -9,66 +9,76 @@
 #include "../core/error.h"
 
 typedef struct {
+    Iterator base;
+
     Paths sources;
     int current_src;
 
     FILE* stream;
+} InputFilesIterator;
 
-    const PipelineContext* env;
-} InputFilesState;
-
-static const void* InputFilesNext(void* ctx);
-static bool InputFilesClose(void* state);
+static const void* InputFilesNext(Iterator* iter);
+static bool InputFilesClose(Iterator* iter);
 static FILE* OpenFile(Paths paths, int index);
-static void ReportCurrentFileError(const InputFilesState* state, int errnum);
+static void ReportCurrentFileError(const InputFilesIterator* self, int errnum);
 
-Iterator InputFiles(Paths paths, const PipelineContext* env) {
-    Iterator iter = {0};
+static inline const InputFilesIterator* AsConstInputFilesIterator(const Iterator* iter) {
+    assert(iter && iter->next == InputFilesNext && iter->elem_type == kElemFile);
+    return (const InputFilesIterator*)iter;
+}
 
-    InputFilesState* state = Allocate(&env->allocator, sizeof(InputFilesState), alignof(InputFilesState));
-    if (state) {
-        *state = (InputFilesState){.sources = paths, .current_src = -1, .stream = NULL, .env = env};
-        iter = (Iterator){
-            .ctx = state, .elem_type = kElemFile, .next = InputFilesNext, .close = InputFilesClose, .env = env};
+static inline InputFilesIterator* AsInputFilesIterator(Iterator* iter) {
+    assert(iter && iter->next == InputFilesNext && iter->elem_type == kElemFile);
+    return (InputFilesIterator*)iter;
+}
+
+Iterator* InputFiles(Paths paths, const PipelineContext* env) {
+    InputFilesIterator* self = Allocate(&env->allocator, sizeof(InputFilesIterator), alignof(InputFilesIterator));
+    if (self) {
+        *self = (InputFilesIterator){
+            .base = {.elem_type = kElemFile, .next = InputFilesNext, .close = InputFilesClose, .env = env},
+            .sources = paths,
+            .current_src = -1,
+        };
     } else {
-        Report(&env->reporter, "InputFilesState", ENOMEM);
+        Report(&env->reporter, "InputFilesIterator", ENOMEM);
     }
-    return iter;
+    return self ? &self->base : NULL;
 }
 
-static inline int InputCount(const InputFilesState* state) {
-    return state->sources.count == 0 ? 1 /* implicit stdin */ : state->sources.count;
+static inline int InputCount(const InputFilesIterator* self) {
+    return self->sources.count == 0 ? 1 /* implicit stdin */ : self->sources.count;
 }
 
-static const void* InputFilesNext(void* ctx) {
-    InputFilesState* state = ctx;
+static const void* InputFilesNext(Iterator* iter) {
+    InputFilesIterator* self = AsInputFilesIterator(iter);
 
-    const int input_count = InputCount(state);
+    const int input_count = InputCount(self);
 
-    state->stream = state->current_src != -1 ? InputFilesClose(state), NULL : NULL;
-    state->current_src += state->current_src < input_count ? 1 : 0;
+    InputFilesClose(iter);
+    self->current_src += self->current_src < input_count ? 1 : 0;
 
-    while (state->current_src < input_count && state->stream == NULL) {
-        state->stream = OpenFile(state->sources, state->current_src);
-        if (!state->stream) {
-            ReportCurrentFileError(state, errno);
-            ++state->current_src;
+    while (self->current_src < input_count && self->stream == NULL) {
+        self->stream = OpenFile(self->sources, self->current_src);
+        if (!self->stream) {
+            ReportCurrentFileError(self, errno);
+            ++self->current_src;
         }
     }
-    return state->stream ? &state->stream : NULL;
+    return self->stream ? &self->stream : NULL;
 }
 
 static bool CloseStream(FILE* stream) { return !stream || stream == stdin || fclose(stream) == 0; }
 
-static bool InputFilesClose(void* ctx) {
-    InputFilesState* state = ctx;
+static bool InputFilesClose(Iterator* iter) {
+    InputFilesIterator* self = AsInputFilesIterator(iter);
 
-    const bool result_ok = CloseStream(state->stream);
+    const bool result_ok = CloseStream(self->stream);
 
     if (!result_ok) {
-        ReportCurrentFileError(state, errno);
+        ReportCurrentFileError(self, errno);
     }
-    state->stream = NULL;
+    self->stream = NULL;
     return result_ok;
 }
 
@@ -79,24 +89,15 @@ static FILE* OpenFile(Paths paths, int index) {
     return stream;
 }
 
-static inline bool HasCurrentSource(const InputFilesState* state) {
-    return state->current_src >= 0 && state->current_src < InputCount(state);
-}
-static void ReportCurrentFileError(const InputFilesState* state, int errnum) {
-    assert(HasCurrentSource(state));
-
-    Report(&state->env->reporter, state->sources.count == 0 ? "-" : state->sources.paths[state->current_src], errnum);
-}
-
-static inline bool IsInputFilesIterator(const Iterator* iter) {
-    return iter->next == InputFilesNext && iter->elem_type == kElemFile;
+static void ReportCurrentFileError(const InputFilesIterator* self, int errnum) {
+    assert(self->current_src >= 0 && self->current_src < InputCount(self));
+    const char* path = self->sources.count == 0 ? "-" : self->sources.paths[self->current_src];
+    Report(&self->base.env->reporter, path, errnum);
 }
 
 void ReportFileError(const Iterator* iter, int errnum) {
-    assert(IsInputFilesIterator(iter));
+    const InputFilesIterator* self = AsConstInputFilesIterator(iter);
+    assert(self->stream != NULL);
 
-    const InputFilesState* state = iter->ctx;
-    assert(state->stream != NULL);
-
-    ReportCurrentFileError(state, errnum);
+    ReportCurrentFileError(self, errnum);
 }

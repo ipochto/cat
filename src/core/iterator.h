@@ -7,26 +7,24 @@
 #include "element.h"
 #include "pipeline_context.h"
 
-typedef const void* (*NextFn)(void* ctx);
-typedef bool (*CloseFn)(void* ctx);
+typedef struct Iterator Iterator;
+typedef const void* (*IteratorNextFn)(Iterator* self);
+typedef bool (*IteratorCloseFn)(Iterator* self);
 
-typedef struct {
-    void* ctx;
+struct Iterator {
     ElemType elem_type;
-
-    NextFn next;
-    CloseFn close;
-
+    IteratorNextFn next;
+    IteratorCloseFn close;
     const PipelineContext* env;
-} Iterator;
+};
 
-static inline const void* Next(const Iterator* iter) { return iter->next(iter->ctx); }
+static inline const void* Next(Iterator* iter) { return iter->next(iter); }
 
 static inline bool Close(Iterator* iter) {
-    const bool result_ok = !iter->close || iter->close(iter->ctx);
-
-    *iter = (Iterator){0};
-
+    const bool result_ok = !iter || !iter->close || iter->close(iter);
+    if (iter) {
+        *iter = (Iterator){0};
+    }
     return result_ok;
 }
 

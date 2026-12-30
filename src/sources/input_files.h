@@ -11,9 +11,9 @@ typedef struct {
     char** paths;
 } Paths;
 
-Iterator InputFiles(Paths paths, const PipelineContext* env);
+Iterator* InputFiles(Paths paths, const PipelineContext* env);
 
-static inline FILE* NextFile(const Iterator* iter) {
+static inline FILE* NextFile(Iterator* iter) {
     FILE* const* file = Next(iter);
     return file ? *file : NULL;
 }
