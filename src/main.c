@@ -1,7 +1,8 @@
 #include "config.h"
+#include "core/allocator.h"
+#include "core/pipeline_context.h"
 #include "error.h"
-#include "files.h"
-#include "io.h"
+#include "sources/input_files.h"
 
 #define RESULT_OK 0
 #define RESULT_ERROR 1
@@ -15,8 +16,10 @@ int main(int argc, char* argv[]) {
 }
 
 bool RunCat(Config config) {
+    Arena arena = MakeArena(64 * 1024);  // FIXME: determine size
     ErrorReportContext errors = {.app_name = "cat", .stream = stderr, .had_error = false};
-    const ErrorReporter reporter = MakeErrorReporter(&errors);
+
+    PipelineContext env = {.allocator = MakeArenaAllocator(&arena), .reporter = MakeErrorReporter(&errors)};
 
     Source source = MakeSource(InputFiles(config.input_paths, reporter), BlockReader);
 

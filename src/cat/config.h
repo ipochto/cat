@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 
-#include "files.h"
+#include "../sources/input_files.h"
 
 typedef enum { kNumNone, kNumAll, kNumNonBlank } Numbering;
 

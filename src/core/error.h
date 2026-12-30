@@ -19,4 +19,8 @@ typedef struct {
 
 ErrorReporter MakeErrorReporter(ErrorReportContext* ctx);
 
+static inline void Report(const ErrorReporter* reporter, const char* label, int errnum) {
+    reporter->report(reporter->context, label, errnum);
+}
+
 #endif
