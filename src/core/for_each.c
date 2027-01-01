@@ -1,15 +1,10 @@
 #include "for_each.h"
 
-bool ForEach(Iterator* source, const Sink* sink) {
-    if (!source || source->elem_type != sink->elem_type) {
-        return false;
-    }
-
+bool ForEach(Iterator* source, Sink* sink) {
+    bool result_ok = source && sink && !sink->failed && source->elem_type == sink->elem_type;
     const void* elem;
-    while ((elem = Next(source))) {
-        if (!Push(sink, elem)) {
-            return false;
-        }
+    while (result_ok && (elem = Next(source))) {
+        result_ok = Push(sink, elem);
     }
-    return true;
+    return result_ok;
 }

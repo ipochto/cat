@@ -23,11 +23,11 @@ bool RunCat(Config config) {
     PipelineContext env = {.allocator = MakeArenaAllocator(&arena), .reporter = MakeErrorReporter(&errors)};
 
     Iterator* source = AsBlocks(InputFiles(config.input_paths, &env));
-    FileSinkContext output = {.stream = stdout, .env = &env};
-    Sink sink = FileSink(&output);
+    Sink* sink = FileSink(stdout, &env);
 
-    const bool result_ok = ForEach(source, &sink) && Flush(&sink);
-    const bool closed = Close(source);
+    const bool result_ok = ForEach(source, sink) && Flush(sink);
+    const bool output_closed = CloseSink(sink);
+    const bool input_closed = Close(source);
     ArenaDestroy(&arena);
-    return result_ok && closed && !errors.had_error;
+    return result_ok && output_closed && input_closed && !errors.had_error;
 }

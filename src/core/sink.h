@@ -6,30 +6,41 @@
 #include "element.h"
 #include "pipeline_context.h"
 
-typedef bool (*PushFn)(void* ctx, const void* elem);
-typedef bool (*FlushFn)(void* ctx);
-typedef bool (*CloseFn)(void* ctx);
+typedef struct Sink Sink;
+typedef bool (*SinkPushFn)(Sink* self, const void* elem);
+typedef bool (*SinkFlushFn)(Sink* self);
+typedef bool (*SinkCloseFn)(Sink* self);
 
-typedef struct {
-    void* ctx;
+struct Sink {
     ElemType elem_type;
+    bool failed;
 
-    PushFn push;
-    FlushFn flush;
-    CloseFn close;
+    SinkPushFn push;
+    SinkFlushFn flush;
+    SinkCloseFn close;
 
     const PipelineContext* env;
-} Sink;
+};
 
-static inline bool Push(const Sink* sink, const void* elem) { return sink->push(sink->ctx, elem); }
+static inline bool Push(Sink* sink, const void* elem) {
+    if (!sink->failed) {
+        sink->failed = !sink->push(sink, elem);
+    }
+    return !sink->failed;
+}
 
-static inline bool Flush(const Sink* sink) { return sink->flush(sink->ctx); }
+static inline bool Flush(Sink* sink) {
+    if (!sink->failed) {
+        sink->failed = !sink->flush(sink);
+    }
+    return !sink->failed;
+}
 
 static inline bool CloseSink(Sink* sink) {
-    const bool result_ok = !sink->close || sink->close(sink->ctx);
-
-    *sink = (Sink){0};
-
+    const bool result_ok = !sink || !sink->close || sink->close(sink);
+    if (sink) {
+        *sink = (Sink){0};
+    }
     return result_ok;
 }
 
